@@ -1,9 +1,11 @@
 package com.grappenmaker.mappings.remapper
 
 import com.grappenmaker.mappings.ClasspathLoaders
-import com.grappenmaker.mappings.remap.ExperimentalJarRemapper
 import com.grappenmaker.mappings.format.MappingsLoader
-import com.grappenmaker.mappings.remap.performRemap
+import com.grappenmaker.mappings.remap.ExperimentalJarRemapper
+import com.grappenmaker.mappings.remap.performRemapParallel
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.newFixedThreadPoolContext
 import kotlinx.coroutines.runBlocking
 import java.util.jar.JarFile
 import kotlin.io.path.Path
@@ -11,10 +13,11 @@ import kotlin.io.path.absolute
 import kotlin.io.path.exists
 import kotlin.io.path.readLines
 import kotlin.system.exitProcess
+import kotlin.time.measureTime
 
 private const val parametersSeparator = "--"
 
-@OptIn(ExperimentalJarRemapper::class)
+@OptIn(ExperimentalJarRemapper::class, DelicateCoroutinesApi::class)
 fun main(args: Array<String>) {
     val sepIdx = args.indexOf(parametersSeparator)
     if (sepIdx < 0) printUsageFatal("error: use a $parametersSeparator before positional parameters")
@@ -45,27 +48,31 @@ fun main(args: Array<String>) {
     if (positionalParameters.size < 5) printUsageFatal()
     val jars = positionalParameters.drop(5).map { JarFile(it.toPathOrFatal().toFile()) }
 
-    runBlocking {
-        try {
-            performRemap {
-                copyResources = !skipResources
-                mappings = MappingsLoader.loadMappings(positionalParameters[2].toPathOrFatal().readLines())
-                if (jars.isNotEmpty()) loader = ClasspathLoaders.fromJars(jars)
+    val duration = measureTime {
+        runBlocking {
+            try {
+                performRemapParallel(newFixedThreadPoolContext(8, "Remapper worker")) {
+                    copyResources = !skipResources
+                    mappings = MappingsLoader.loadMappings(positionalParameters[2].toPathOrFatal().readLines())
+                    if (jars.isNotEmpty()) loader = ClasspathLoaders.fromJars(jars)
 
-                task(
-                    input = positionalParameters[0].toPathOrFatal(),
-                    output = Path(positionalParameters[1]).absolute().also {
-                        if (!it.parent.exists()) fatalError("error: no such file or directory: $it")
-                        if (it.exists() && !force) fatalError("error: will not overwrite output without --force")
-                    },
-                    fromNamespace = positionalParameters[3],
-                    toNamespace = positionalParameters[4],
-                )
+                    task(
+                        input = positionalParameters[0].toPathOrFatal(),
+                        output = Path(positionalParameters[1]).absolute().also {
+                            if (!it.parent.exists()) fatalError("error: no such file or directory: $it")
+                            if (it.exists() && !force) fatalError("error: will not overwrite output without --force")
+                        },
+                        fromNamespace = positionalParameters[3],
+                        toNamespace = positionalParameters[4],
+                    )
+                }
+            } catch (e: Throwable) {
+                if (printStack) e.printStackTrace() else fatalError("something went wrong (--stacktrace): ${e.message}")
             }
-        } catch (e: Throwable) {
-            if (printStack) e.printStackTrace() else fatalError("something went wrong (--stacktrace): ${e.message}")
         }
     }
+
+    System.err.println("Took $duration")
 
     jars.forEach { it.close() }
 }

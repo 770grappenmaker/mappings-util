@@ -4,6 +4,7 @@ import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.MethodVisitor
 import org.objectweb.asm.Opcodes
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Represents the bitmask of access flags that a member may not have to be considered inheritable,
@@ -83,9 +84,9 @@ public interface InheritanceProvider {
  * An [InheritanceProvider] that delegates to another given [InheritanceProvider], [delegate], and remembers its results.
  */
 public class MemoizedInheritanceProvider(private val delegate: InheritanceProvider) : InheritanceProvider {
-    private val inheritanceMemo = hashMapOf<String, List<String>>()
-    private val inheritableMethodsMemo = hashMapOf<String, List<String>>()
-    private val declaredMethodsMemo = hashMapOf<String, List<String>>()
+    private val inheritanceMemo = ConcurrentHashMap<String, List<String>>()
+    private val inheritableMethodsMemo = ConcurrentHashMap<String, List<String>>()
+    private val declaredMethodsMemo = ConcurrentHashMap<String, List<String>>()
 
     override fun getDirectParents(internalName: String): Iterable<String> =
         inheritanceMemo.getOrPut(internalName) { delegate.getDirectParents(internalName).toList() }

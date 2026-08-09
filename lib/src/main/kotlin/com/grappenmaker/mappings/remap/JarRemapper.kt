@@ -2,18 +2,26 @@
 
 package com.grappenmaker.mappings.remap
 
-import com.grappenmaker.mappings.*
+import com.grappenmaker.mappings.ClasspathLoader
+import com.grappenmaker.mappings.ClasspathLoaders
+import com.grappenmaker.mappings.asASMMapping
 import com.grappenmaker.mappings.format.EmptyMappings
 import com.grappenmaker.mappings.format.Mappings
+import com.grappenmaker.mappings.memoizedTo
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes
 import org.objectweb.asm.commons.Remapper
 import java.io.InputStream
-import java.io.OutputStream
 import java.nio.file.Path
 import java.util.*
 import java.util.jar.JarEntry
@@ -252,7 +260,7 @@ public class JarRemapper {
             return writer.toByteArray() to writtenName
         }
 
-        fun JarRemapTask.start() {
+        suspend fun JarRemapTask.start() = coroutineScope {
             val lookup = hashMapOf<String, ByteArray>()
 
             JarInputStream(input.inputStream(), false).use { stream ->
@@ -277,12 +285,17 @@ public class JarRemapper {
                     val totalLoader = ClasspathLoaders.compound(ClasspathLoaders.fromLookup(lookup), loader)
                     val remapper = LoaderSimpleRemapper(map, totalLoader)
                     val extraVisitors = extensions.map { it.createVisitor(totalLoader, remapper) }
+                    val lock = Mutex()
 
-                    for ((_, original) in lookup) {
-                        val (bytes, writtenName) = original.remap(remapper, extraVisitors)
-                        out.putNextEntry(JarEntry("$writtenName.class"))
-                        out.write(bytes)
-                    }
+                    lookup.map { (_, original) ->
+                        launch {
+                            val (bytes, writtenName) = original.remap(remapper, extraVisitors)
+                            lock.withLock {
+                                out.putNextEntry(JarEntry("$writtenName.class"))
+                                out.write(bytes)
+                            }
+                        }
+                    }.joinAll()
                 }
             }
         }
@@ -290,9 +303,22 @@ public class JarRemapper {
 }
 
 /**
- * Performs a remap using [JarRemapper.perform]. Configuration for it can be provided in the [builder]
+ * Performs a remap using [JarRemapper.perform]. Configuration for it can be provided in the [builder].
+ * This method suspends, inheriting the coroutine context and dispatcher, so to achieve parallelism, use withContext or similar.
  */
 @ExperimentalJarRemapper
 public suspend inline fun performRemap(builder: JarRemapper.() -> Unit) {
     JarRemapper().also(builder).perform()
+}
+
+/**
+ * Performs a remap using [JarRemapper.perform]. Configuration for it can be provided in the [builder].
+ * Uses parallelism with a given [kotlinx.coroutines.CoroutineDispatcher]
+ */
+@ExperimentalJarRemapper
+public suspend inline fun performRemapParallel(
+    dispatcher: CoroutineDispatcher,
+    crossinline builder: JarRemapper.() -> Unit
+) {
+    withContext(dispatcher) { performRemap(builder) }
 }
