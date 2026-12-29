@@ -12,7 +12,7 @@ jobs:
 
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v6
+        uses: https://data.forgejo.org/actions/checkout@v7
 
       - name: Setup Java
         uses: https://forge.koenoostveen.nl/actions/setup-java@v5
