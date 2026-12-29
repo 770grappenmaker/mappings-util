@@ -2,5 +2,23 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "packageRules": [
+    {
+      "description": "Kotlin and the kotlinx libraries",
+      "matchPackageNames": ["org.jetbrains.kotlin:**", "org.jetbrains.kotlin.**", "org.jetbrains.kotlinx:**"],
+      "groupName": "Kotlin"
+    },
+    {
+      "description": "Workflow actions",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action"],
+      "groupName": "Forgejo Actions"
+    },
+    {
+      "description": "Gradle Plugin Portal",
+      "matchPackageNames": ["org.jetbrains.dokka:*.gradle.plugin", "org.jetbrains.dokka-javadoc:*.gradle.plugin"],
+      "registryUrls": ["https://plugins.gradle.org/m2"]
+    }
   ]
 }
