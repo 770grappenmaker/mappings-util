@@ -13,7 +13,7 @@ dokka-versioning = { module = "org.jetbrains.dokka:versioning-plugin", version.r
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlin-jvm = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 tiny-remapper = { module = "net.fabricmc:tiny-remapper", version = "0.13.1" }
-mixin = { module = "net.fabricmc:sponge-mixin", version = "0.17.3+mixin.0.8.7" }
+mixin = { module = "net.fabricmc:sponge-mixin", version = "0.17.5+mixin.0.8.7" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
