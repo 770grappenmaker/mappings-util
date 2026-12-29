@@ -1,0 +1,46 @@
+name: Preview
+
+on:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    env:
+      PREVIEW_URL: https://koen.preview.pages.koenoostveen.nl/mappings-util@${{ forge.event.number }}/
+
+    steps:
+      - name: Checkout repo
+        uses: https://data.forgejo.org/actions/checkout@v7
+
+      - name: Setup Java
+        uses: https://forge.koenoostveen.nl/actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: https://forge.koenoostveen.nl/actions/gradle/setup-gradle@v6
+
+      - name: Build docs with Gradle
+        run: ./gradlew --no-configuration-cache deployDocs
+
+      - name: Publish preview
+        uses: https://data.forgejo.org/actions/git-pages@v2
+        with:
+          site: ${{ env.PREVIEW_URL }}
+          token: ${{ forge.token }}
+          source: ./docs
+
+      - name: Link preview in PR
+        if: forge.event.pull_request.head.repo.full_name == forge.repository
+        env:
+          COMMENTS_URL: ${{ forge.api_url }}/repos/${{ forge.repository }}/issues/${{ forge.event.number }}/comments
+          TOKEN: ${{ forge.token }}
+        run: |
+          if ! curl -fsS -H "Authorization: token $TOKEN" "$COMMENTS_URL" | grep -qF "$PREVIEW_URL"; then
+            curl -fsS -o /dev/null -H "Authorization: token $TOKEN" --json "{\"body\": \"[Preview]($PREVIEW_URL)\"}" "$COMMENTS_URL"
+          fi
